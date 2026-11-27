@@ -1,4 +1,4 @@
-const VERSION = '1.9';
+const VERSION = '1.10';
 document.getElementById('ver').textContent = VERSION;
 
 // Переключение вкладок
@@ -613,7 +613,7 @@ document.getElementById('ofs-open-data').addEventListener('click', openOfs);
 
 // Помощник привязки: машинная координата касания -> значение базы
 const pb = id => document.getElementById('pb-' + id);
-[...BASES, ...EXT_BASES].forEach(b => pb('base').add(new Option(b, b)));
+[...EXT_BASES, ...BASES].forEach(b => pb('base').add(new Option(b, b)));   // G54.1 P.. первыми: основной способ
 let probeValue = null;
 function probeUpdate() {
   const axis = +pb('axis').value, isZ = axis === 2;

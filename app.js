@@ -1,4 +1,4 @@
-const VERSION = '1.6';
+const VERSION = '1.7';
 document.getElementById('ver').textContent = VERSION;
 
 // Переключение вкладок
@@ -575,7 +575,7 @@ function renderOfs() {
   xb.append(...EXT_BASES.map(b => ofsBaseRow(b.replace('G54.1 ', ''), b)));
   const tb = document.getElementById('ofs-tools');
   tb.textContent = '';
-  for (let n = 1; n <= 20; n++) {
+  for (let n = 1; n <= TOOL_SLOTS; n++) {
     const tr = document.createElement('tr');
     const th = document.createElement('th');
     th.textContent = String(n).padStart(2, '0');

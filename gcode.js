@@ -20,6 +20,7 @@ const OK_G_LATHE = new Set([18, 21, 40, 41, 42, 54, 55, 56, 57, 58, 59, 80, 97, 
 const ADDRESSES = 'XYZUWIJKRFSTHDPQNOL';
 const num = n => String(+n.toFixed(3));
 const pad2 = n => String(n).padStart(2, '0');
+const TOOL_SLOTS = 80;   // гнёзд в магазине инструмента фрезера (как на станке пользователя)
 
 // Таблица станка по умолчанию: G54 и шесть инструментов (H длина, D радиус). Остальные базы нулевые.
 const DEFAULT_MACHINE = {
@@ -364,7 +365,10 @@ function runProgram(text, mode, opts) {
     if ('S' in w) { if (g50) st.clamp = true; else st.s = w.S; }   // G50 S...: ограничение оборотов
     if (g96 && !st.clamp) warn(line, 'G96 без ограничения оборотов (нет G50 S...)');
     if ('T' in w) {
-      if (!L) st.nextT = w.T;
+      if (!L) {
+        st.nextT = w.T;
+        if (!(Number.isInteger(w.T) && w.T >= 1 && w.T <= TOOL_SLOTS)) err(line, 'T' + w.T + ': в магазине гнёзда с 1 по ' + TOOL_SLOTS);
+      }
       else if (w.T > 0 && w.T % 100 === 0) warn(line, 'T' + String(w.T).padStart(4, '0') + ': корректор 00, инструмент пойдёт без коррекции. Обычно пишут T0101');
     }
     for (const m of b.m) {

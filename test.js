@@ -292,6 +292,9 @@ assert.match(warns(runMill(tl.replace('G43 Z50 H02', 'G00 Z50')))[0].msg, /бе�
 assert.match(warns(runMill(tl.replace('H02', 'H01')))[0].msg, /G43 H01, а в шпинделе T02/);
 assert.match(errs(runMill(tl.replace('G43 Z50 H01', 'G43 Z50')))[0].msg, /G43 без H/);
 assert.match(warns(runMill('M06\nM30'))[0].msg, /M06 без номера/);
+// Магазин на 80 гнёзд
+assert.deepStrictEqual(runMill('T80 M06\nM30').issues, []);
+assert.match(errs(runMill('T81 M06\nM30'))[0].msg, /с 1 по 80/);
 assert.match(gcode.runProgram('T07 M06;\nG43 Z50. H07;\nM30;', 'mill', M0).issues[0].msg, /H07 в таблице пустой/);
 // G10 L10-L13: корректоры из программы
 d = gcode.runProgram('G10 L12 P7 R3.;\nG91 G10 L13 P7 R-0.5;\nG90;\nM30;', 'mill');

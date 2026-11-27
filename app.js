@@ -1,4 +1,4 @@
-const VERSION = '1.5';
+const VERSION = '1.6';
 document.getElementById('ver').textContent = VERSION;
 
 // Переключение вкладок
@@ -35,8 +35,9 @@ code.addEventListener('input', () => {
 const NUM_KEYS = ['7', '8', '9', '.', '⌫', 'ABC', '4', '5', '6', '-', '␣', ';', '1', '2', '3', '0', '↵'];
 const KEY_ROWS = {
   mill: [
-    ['scroll', ['S/F', 'G00', 'G01', 'G02', 'G03', 'G90', 'G91', 'G54', 'G40', 'G41', 'G42', 'G43', 'G28',
-                'G81', 'G83', 'G84', 'G80', 'G98', 'G99', 'M03', 'M04', 'M05', 'M06', 'M08', 'M09', 'M98', 'M99', 'M30']],
+    ['scroll', ['S/F', 'OFS', 'G00', 'G01', 'G02', 'G03', 'G90', 'G91', 'G54', 'G55', 'G54.1', 'G43', 'G49', 'G41', 'G42', 'G40',
+                'G28', 'G81', 'G83', 'G84', 'G80', 'G98', 'G99', 'G10', 'L', 'G52', 'M03', 'M04', 'M05', 'M06', 'M08', 'M09',
+                'M98', 'M99', 'M30']],
     ['c8', ['X', 'Y', 'Z', 'I', 'J', 'K', 'R', 'Q', 'F', 'S', 'T', 'H', 'D', 'P', 'G', 'M']],
     ['c6', NUM_KEYS],
   ],
@@ -51,6 +52,7 @@ const KEY_ROWS = {
 function pressKey(k, btn) {
   const s = code.selectionStart, e = code.selectionEnd;
   if (k === 'S/F') { openFeeds(); return; }
+  if (k === 'OFS') { openOfs(); return; }
   if (k === 'ABC') {
     // Переключение на обычную клавиатуру телефона и обратно
     const sys = code.inputMode === 'none';
@@ -65,7 +67,7 @@ function pressKey(k, btn) {
     else if (s > 0) code.setRangeText('', s - 1, s, 'end');
   } else {
     let t = k === '␣' ? ' ' : k === '↵' ? '\n' : k;
-    if (t.length === 3) t += ' ';                       // G01, M03: сразу пробел после
+    if (/^[GM]\d/.test(t)) t += ' ';                   // G01, M03, G54.1: сразу пробел после
     // Буква после цифры: пробел ставится сам (X10 + Y = "X10 Y")
     if (/[A-Z]/.test(t[0]) && /[\d.]/.test(code.value[s - 1] || '')) t = ' ' + t;
     code.setRangeText(t, s, e, 'end');
@@ -85,7 +87,7 @@ function buildKeys() {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = k;
-      if (k === 'S/F') b.className = 'special';
+      if (k === 'S/F' || k === 'OFS') b.className = 'special';
       row.append(b);
     }
     keys.append(row);
@@ -121,8 +123,9 @@ const COLORS = { rapid: '#7d8ba1', feed: '#3ecf8e', arc: '#f5a623' };
 // События для уроков и достижений (learn.js): задание решено, ответ в тренировке и так далее
 function emit(name, data) { if (typeof onAppEvent === 'function') onAppEvent(name, data); }
 
-// Рисует траекторию на холсте cv, возвращает строку с размерами резания. pm: 'mill' или 'lathe'
-function drawPlot(moves, refMoves = [], cv = document.getElementById('plot'), pm = mode) {
+// Рисует траекторию на холсте cv, возвращает строку с размерами резания. pm: 'mill' или 'lathe'.
+// contour: контур из программы при G41/G42 (moves тогда это путь центра фрезы)
+function drawPlot(moves, refMoves = [], cv = document.getElementById('plot'), pm = mode, contour = null) {
   const dpr = devicePixelRatio || 1;
   const W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr;
@@ -135,7 +138,8 @@ function drawPlot(moves, refMoves = [], cv = document.getElementById('plot'), pm
   // Масштаб считаем по резанию: дальний отвод на G00 не должен сжимать деталь в точку
   const cuts = moves.filter(m => m.type !== 'rapid');
   const refCuts = refMoves.filter(m => m.type !== 'rapid');
-  for (const m of [...(cuts.length ? cuts : moves), ...refCuts]) for (const [x, y] of m.pts) {
+  const contourCuts = (contour || []).filter(m => m.type !== 'rapid');
+  for (const m of [...(cuts.length ? cuts : moves), ...refCuts, ...contourCuts]) for (const [x, y] of m.pts) {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
   const pad = 24;
@@ -163,6 +167,15 @@ function drawPlot(moves, refMoves = [], cv = document.getElementById('plot'), pm
     g.stroke();
   }
 
+  // Контур из программы при G41/G42: тонкий белый пунктир, цветная линия это центр фрезы
+  g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1; g.setLineDash([4, 3]);
+  for (const m of contourCuts) {
+    if (isHole(m)) continue;
+    g.beginPath();
+    m.pts.forEach(([x, y], i) => i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y)));
+    g.stroke();
+  }
+
   g.lineWidth = 2; g.lineCap = 'butt';
   for (const m of moves) {
     g.strokeStyle = COLORS[m.type];
@@ -185,7 +198,8 @@ function drawPlot(moves, refMoves = [], cv = document.getElementById('plot'), pm
 }
 
 function checkProgram() {
-  const { moves, issues } = runProgram(code.value, mode);
+  const run = runProgram(code.value, mode, machine);
+  const { moves, issues } = run;
   const nErr = issues.filter(i => i.level === 'error').length;
 
   // Задание: сравниваем резание с эталоном
@@ -196,10 +210,25 @@ function checkProgram() {
   sol.hidden = true;
   let refMoves = [];
   if (task) {
-    refMoves = runProgram(task.solution, task.mode).moves;
+    // setup: какие базы должны стоять в таблице (или быть записаны G10); эталон считается с ними
+    const setup = task.setup || {};
+    const refOpts = Object.assign({}, machine, { work: Object.assign({}, machine.work, setup) });
+    refMoves = runProgram(task.solution, task.mode, refOpts).moves;
     const cmp = comparePaths(moves, refMoves, task.mode, task.stock);
+    let setupMsg = '';
+    for (const [key, v] of Object.entries(setup)) {
+      const got = run.work[key] || [0, 0, 0];
+      if (v.some((x, i) => Math.abs(x - (got[i] || 0)) > 1e-6)) {
+        setupMsg = `База ${key} должна быть X${v[0]} Y${v[1]} Z${v[2]}. Сейчас X${got[0] || 0} Y${got[1] || 0} Z${got[2] || 0}. Задай её в OFS`;
+        break;
+      }
+    }
+    // must: обязательные слова в программе, например G54.1 P1
+    const must = (task.must || []).find(m => !new RegExp(m.re).test(code.value.toUpperCase()));
     const msg = nErr ? 'Сначала исправь ошибки в программе'
       : issues.length ? 'Сначала убери предупреждения'
+      : setupMsg ? setupMsg
+      : must ? must.msg
       : !moves.some(m => m.type !== 'rapid') ? 'Резания нет'
       : cmp.extraLine ? `Строка ${cmp.extraLine}: резание идёт не по контуру задания`
       : cmp.missing ? 'Контур обработан не полностью'
@@ -210,7 +239,7 @@ function checkProgram() {
     if (!msg) markDone(task.id);
     sol.textContent = task.solution;
   }
-  document.getElementById('extent').textContent = drawPlot(moves, refMoves);
+  document.getElementById('extent').textContent = drawPlot(moves, refMoves, undefined, undefined, run.contour);
   const nWarn = issues.length - nErr;
   const sum = document.getElementById('summary');
   sum.textContent = issues.length ? `Ошибок: ${nErr}, предупреждений: ${nWarn}` : 'Замечаний нет';
@@ -493,6 +522,123 @@ document.getElementById('help-close').addEventListener('click', () => helpDlg.cl
 try {
   if (!localStorage.getItem('cnc.helpSeen')) { localStorage.setItem('cnc.helpSeen', '1'); helpDlg.showModal(); }
 } catch {}
+
+// Таблица станка (кнопка OFS): базы и корректоры инструмента, как на стойке
+const BASES = ['G54', 'G55', 'G56', 'G57', 'G58', 'G59'];
+const EXT_BASES = Array.from({ length: 48 }, (_, i) => 'G54.1 P' + (i + 1));
+const cloneMachine = m => JSON.parse(JSON.stringify(m));
+let machine = cloneMachine(DEFAULT_MACHINE);
+try {
+  const m = JSON.parse(localStorage.getItem('cnc.machine'));
+  if (m && m.work && m.tools && m.ext) machine = m;
+} catch {}
+const saveMachine = () => { try { localStorage.setItem('cnc.machine', JSON.stringify(machine)); } catch {} };
+const ofsDlg = document.getElementById('ofs');
+const fmtNum = v => (v ? String(+(+v).toFixed(4)) : '');
+
+function ofsInput(value, onSet) {
+  const i = document.createElement('input');
+  i.type = 'text'; i.inputMode = 'decimal'; i.autocomplete = 'off'; i.placeholder = '0';
+  i.value = fmtNum(value);
+  i.addEventListener('change', () => {
+    const v = toNum(i.value);
+    onSet(Number.isFinite(v) ? v : 0);
+    i.value = fmtNum(Number.isFinite(v) ? v : 0);
+    saveMachine();
+  });
+  return i;
+}
+
+function ofsBaseRow(name, key) {
+  const tr = document.createElement('tr');
+  const th = document.createElement('th');
+  th.textContent = name;
+  tr.append(th);
+  for (let k = 0; k < 3; k++) {
+    const td = document.createElement('td');
+    const cur = key === 'EXT' ? machine.ext : machine.work[key] || [0, 0, 0];
+    td.append(ofsInput(cur[k], v => {
+      if (key === 'EXT') machine.ext[k] = v;
+      else { const a = machine.work[key] || [0, 0, 0]; a[k] = v; machine.work[key] = a; }
+    }));
+    tr.append(td);
+  }
+  return tr;
+}
+
+function renderOfs() {
+  const wb = document.getElementById('ofs-work');
+  wb.textContent = '';
+  wb.append(ofsBaseRow('EXT', 'EXT'), ...BASES.map(b => ofsBaseRow(b, b)));
+  const xb = document.getElementById('ofs-work-ext');
+  xb.textContent = '';
+  xb.append(...EXT_BASES.map(b => ofsBaseRow(b.replace('G54.1 ', ''), b)));
+  const tb = document.getElementById('ofs-tools');
+  tb.textContent = '';
+  for (let n = 1; n <= 20; n++) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.textContent = String(n).padStart(2, '0');
+    tr.append(th);
+    for (const key of ['h', 'hw', 'd', 'dw']) {
+      const td = document.createElement('td');
+      td.append(ofsInput((machine.tools[n] || {})[key], v => {
+        machine.tools[n] = Object.assign({ h: 0, hw: 0, d: 0, dw: 0 }, machine.tools[n]);
+        machine.tools[n][key] = v;
+      }));
+      tr.append(td);
+    }
+    tb.append(tr);
+  }
+}
+
+function openOfs() {
+  renderOfs();
+  probeUpdate();
+  ofsDlg.showModal();
+}
+document.querySelectorAll('#ofs-tabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#ofs-tabs button').forEach(x => x.classList.toggle('active', x === b));
+  document.getElementById('ofs-pane-work').hidden = b.dataset.ofs !== 'work';
+  document.getElementById('ofs-pane-tools').hidden = b.dataset.ofs !== 'tools';
+}));
+document.getElementById('ofs-close').addEventListener('click', () => ofsDlg.close());
+document.getElementById('ofs-reset').addEventListener('click', () => {
+  if (!confirm('Вернуть таблицу баз и корректоров к значениям по умолчанию?')) return;
+  machine = cloneMachine(DEFAULT_MACHINE);
+  saveMachine();
+  renderOfs();
+});
+document.getElementById('ofs-open-data').addEventListener('click', openOfs);
+
+// Помощник привязки: машинная координата касания -> значение базы
+const pb = id => document.getElementById('pb-' + id);
+[...BASES, ...EXT_BASES].forEach(b => pb('base').add(new Option(b, b)));
+let probeValue = null;
+function probeUpdate() {
+  const axis = +pb('axis').value, isZ = axis === 2;
+  pb('side-row').hidden = pb('d-row').hidden = isZ;
+  pb('h-row').hidden = pb('plate-row').hidden = !isZ;
+  const m = toNum(pb('m').value);
+  probeValue = isZ
+    ? m - toNum(pb('h').value || 0) - toNum(pb('plate').value || 0)
+    : m + (+pb('side').value) * toNum(pb('d').value || 0) / 2;
+  pb('out').textContent = Number.isFinite(probeValue)
+    ? `${pb('base').value} ${'XYZ'[axis]} = ${+probeValue.toFixed(4)}`
+    : 'Введи машинную координату касания';
+  pb('write').disabled = !Number.isFinite(probeValue);
+}
+['base', 'axis', 'm', 'side', 'd', 'h', 'plate'].forEach(id => pb(id).addEventListener('input', probeUpdate));
+pb('write').addEventListener('click', () => {
+  if (!Number.isFinite(probeValue)) return;
+  const key = pb('base').value, axis = +pb('axis').value;
+  const a = machine.work[key] || [0, 0, 0];
+  a[axis] = +probeValue.toFixed(4);
+  machine.work[key] = a;
+  saveMachine();
+  renderOfs();
+  pb('out').textContent = `Записано: ${key} ${'XYZ'[axis]} = ${a[axis]}`;
+});
 
 // Мои программы
 let programs = [];

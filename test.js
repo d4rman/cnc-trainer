@@ -11,12 +11,21 @@ const tasks = require('./tasks.json');
 const cmp = (code, task) => gcode.comparePaths(
   gcode.runProgram(code, task.mode).moves, gcode.runProgram(task.solution, task.mode).moves, task.mode, task.stock);
 const passes = (code, task) => !gcode.runProgram(code, task.mode).issues.length && cmp(code, task).ok;
+const optsFor = t => Object.assign({}, gcode.DEFAULT_MACHINE, { work: Object.assign({}, gcode.DEFAULT_MACHINE.work, t.setup || {}) });
+const passesApp = (code, task) => {
+  const o = optsFor(task), r = gcode.runProgram(code, task.mode, o);
+  const must = (task.must || []).every(m => new RegExp(m.re).test(code.toUpperCase()));
+  return !r.issues.length && must && gcode.comparePaths(r.moves, gcode.runProgram(task.solution, task.mode, o).moves, task.mode, task.stock).ok;
+};
 assert.strictEqual(new Set(tasks.map(t => t.id)).size, tasks.length);
 for (const task of tasks) {
   assert.deepStrictEqual(gcode.runProgram(task.solution, task.mode).issues, [], task.id);
   assert.ok(passes(task.solution, task), task.id);
   // "Найди ошибку": программа с ошибкой не должна засчитываться
   if (task.type === 'bug') assert.ok(!passes(task.code, task), task.id);
+  assert.deepStrictEqual(gcode.runProgram(task.solution, task.mode, optsFor(task)).issues, [], 'с таблицей: ' + task.id);
+  assert.ok(passesApp(task.solution, task), 'с таблицей: ' + task.id);
+  if (task.type === 'bug') assert.ok(!passesApp(task.code, task), 'с таблицей: ' + task.id);
 }
 const [sq, , , face, , contour] = tasks;
 // Другая высота подхода и квадрат в обратную сторону: тоже верно
@@ -244,6 +253,7 @@ for (const l of lessons) {
       if (c.code) {
         const iss = gcode.runProgram(c.code.join('\n'), c.mode || l.mode).issues;
         if (c.bad) assert.ok(iss.length > 0, where); else assert.deepStrictEqual(iss, [], where);
+        if (!c.bad) assert.deepStrictEqual(gcode.runProgram(c.code.join('\n'), c.mode || l.mode, gcode.DEFAULT_MACHINE).issues, [], 'с таблицей: ' + where);
       }
     } else if (c.t === 'quiz') {
       assert.ok(c.q && c.why && c.options.length >= 2 && c.answer >= 0 && c.answer < c.options.length, where);
@@ -252,5 +262,73 @@ for (const l of lessons) {
     } else assert.fail(where);
   });
 }
+
+// Базы: G54.1, G10 L2/L20, G52, сдвиг на рисунке относительно первой базы
+const M0 = gcode.DEFAULT_MACHINE;
+const onlyFeeds = r => r.moves.filter(m => m.type === 'feed').map(m => m.pts[1]);
+d = runMill('G10 L2 P1 X-400 Y-200 Z-350\nG10 L2 P2 X-300 Y-200 Z-350\nG90 G54 G00 X0 Y0\nS1 M03\nG00 Z5\nG01 Z-1 F100\nX40\nG00 Z50\nG55 X0 Y0\nZ5\nG01 Z-1\nX40\nG00 Z50\nM30');
+assert.deepStrictEqual(d.issues, []);
+assert.deepStrictEqual(onlyFeeds(d), [[0, 0, -1], [40, 0, -1], [100, 0, -1], [140, 0, -1]]);
+// G54.1 P1 через G10 L20, G91 в G10 прибавляет
+d = runMill('G10 L20 P1 X-250 Y-150 Z-300\nG91 G10 L20 P1 X10\nG90 G54.1 P1 G00 X0 Y0\nS1 M03\nG01 Z-1 F100\nX30\nG00 Z50\nM30');
+assert.deepStrictEqual(d.issues, []);
+assert.deepStrictEqual(d.work['G54.1 P1'], [-240, -150, -300]);
+assert.match(errs(runMill('G54.1 G00 X0 Y0\nM30'))[0].msg, /P1\.\.P48/);
+assert.match(errs(runMill('G54.1 P49 G00 X0 Y0\nM30'))[0].msg, /P1\.\.P48/);
+assert.match(errs(runMill('G10 L2 P7 X1\nM30'))[0].msg, /P от 0 до 6/);
+assert.match(errs(runMill('G10 P1 X1\nM30'))[0].msg, /нужен L/);
+assert.match(errs(runMill('G10 L5 P1 X1\nM30'))[0].msg, /L5/);
+// G52: локальный сдвиг
+d = runMill('G90 G54 G00 X0 Y0\nS1 M03\nG52 X10 Y10\nG00 X0 Y0\nG01 Z-1 F100\nX20\nG52 X0 Y0 Z0\nG00 Z50\nM30');
+assert.deepStrictEqual(onlyFeeds(d), [[10, 10, -1], [30, 10, -1]]);
+// С таблицей станка: пустая база это предупреждение, G54 из таблицы в порядке
+assert.deepStrictEqual(gcode.runProgram('G90 G54 G00 X0 Y0;\nM30;', 'mill', M0).issues, []);
+assert.match(gcode.runProgram('G90 G56 G00 X0 Y0;\nM30;', 'mill', M0).issues[0].msg, /G56 в таблице не задана/);
+
+// Длина: G43 после смены инструмента
+const tl = 'T01 M06\nG90 G54 G00 X0 Y0\nS1000 M03\nG43 Z50 H01\nG01 Z-1 F100\nX10\nG00 Z50\nT02 M06\nS800 M03\nG43 Z50 H02\nG01 Z-1\nX20\nG00 Z50\nM30';
+assert.deepStrictEqual(runMill(tl).issues, []);
+assert.match(warns(runMill(tl.replace('G43 Z50 H02', 'G00 Z50')))[0].msg, /без G43 после смены на T02/);
+assert.match(warns(runMill(tl.replace('H02', 'H01')))[0].msg, /G43 H01, а в шпинделе T02/);
+assert.match(errs(runMill(tl.replace('G43 Z50 H01', 'G43 Z50')))[0].msg, /G43 без H/);
+assert.match(warns(runMill('M06\nM30'))[0].msg, /M06 без номера/);
+assert.match(gcode.runProgram('T07 M06;\nG43 Z50. H07;\nM30;', 'mill', M0).issues[0].msg, /H07 в таблице пустой/);
+// G10 L10-L13: корректоры из программы
+d = gcode.runProgram('G10 L12 P7 R3.;\nG91 G10 L13 P7 R-0.5;\nG90;\nM30;', 'mill');
+assert.deepStrictEqual(d.issues, []);
+assert.match(errs(runMill('G10 L12 P1\nM30'))[0].msg, /нужно значение R/);
+
+// Радиус: квадрат 50x50 снаружи с G41, D01 = 5
+const sq41 = 'G10 L12 P1 R5\nT01 M06\nG90 G54 G00 X-15 Y-15\nS2000 M03\nG43 Z50 H01\nZ5\nG01 Z-5 F200\nG41 X0 Y-5 D01 F300\nY50\nX50\nY0\nX-5\nG40 X-15 Y-15\nG00 Z50\nM30';
+d = runMill(sq41);
+assert.deepStrictEqual(d.issues, []);
+const near = (p, q) => Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9;
+const path = d.moves.filter(m => m.type !== 'rapid').flatMap(m => m.pts);
+assert.ok(path.some(p => near(p, [-5, -5])));          // конец подвода: сдвиг перпендикулярно стороне X0
+assert.ok(path.some(p => near(p, [-5, 50])) && path.some(p => near(p, [0, 55])));   // наружный угол: дуга вокруг X0 Y50
+assert.ok(path.some(p => near(p, [55, 0])) && path.some(p => near(p, [50, -5])));
+assert.ok(path.every(p => p[0] < 0 || p[0] > 50 || p[1] < 0 || p[1] > 50 || p[2] > 0));   // в деталь не заходит
+for (const p of path) if (p[2] <= -5 && p[0] >= -5 && p[0] <= 55 && p[1] >= -5 && p[1] <= 55)
+  assert.ok(Math.max(-p[0], p[0] - 50, -p[1], p[1] - 50) >= 5 - 1e-6 || Math.hypot(Math.max(0, -p[0], p[0] - 50), Math.max(0, -p[1], p[1] - 50)) >= 5 - 1e-6);
+assert.ok(d.contour && d.contour.length > 0);
+// Без коррекции путь совпадает с программой, contour не отдаётся
+assert.strictEqual(runMill(sq41.replace('G41 ', '').replace('G40 ', '')).contour, null);
+// Внутренний угол: путь +X, потом +Y, фреза слева (внутри), r = 2: точка (18, 2)
+d = runMill('G10 L12 P1 R2\nG00 X0 Y-10\nS1 M03\nG01 Z-1 F100\nG41 X0 Y0 D1\nX20\nY20\nG40 X30 Y30\nM30');
+assert.deepStrictEqual(d.issues, []);
+assert.ok(d.moves.flatMap(m => m.pts).some(p => near(p, [18, 2])));
+// Ошибки и предупреждения коррекции
+assert.match(errs(runMill('G00 X0 Y0\nS1 M03\nG01 Z-1 F100\nG41 G02 X10 Y10 R10 D1\nG40 X20\nM30'))[0].msg, /на дуге/);
+assert.match(errs(runMill('G00 X0 Y0\nS1 M03\nG41 G01 X10 F100\nM30'))[0].msg, /G41 без D/);
+assert.match(warns(runMill(sq41.replace('G40 X-15 Y-15', 'X-15 Y-15')))[0].msg, /нет G40/);
+assert.match(warns(runMill(sq41.replace('G00 X-15 Y-15', 'G00 X-3 Y-3')))[0].msg, /короче радиуса/);
+// Фреза R5 в скругление R3 изнутри: зарез
+d = runMill('G10 L12 P1 R5\nG00 X0 Y-20\nS1 M03\nG01 Z-1 F100\nG41 X0 Y0 D1\nX20\nG03 X23 Y3 R3\nG01 Y30\nG40 X40 Y40\nM30');
+assert.ok(d.issues.some(i => /не помещается/.test(i.msg)));
+// Та же фреза снаружи скругления (G42): зареза нет
+assert.ok(!runMill('G10 L12 P1 R5\nG00 X0 Y20\nS1 M03\nG01 Z-1 F100\nG42 X0 Y0 D1\nX20\nG03 X23 Y3 R3\nG01 Y30\nG40 X40 Y40\nM30').issues.some(i => /не помещается/.test(i.msg)));
+assert.match(errs(runMill('G10 L12 P1 R5\nG00 X0 Y0\nS1 M03\nG41 G01 X10 D1 F100\nG81 Z-5 R2\nM30'))[0].msg, /сверления при включённой/);
+// Токарка: T0100 без корректора
+assert.match(warns(runLathe('T0100\nM30'))[0].msg, /корректор 00/);
 
 console.log('все проверки прошли');

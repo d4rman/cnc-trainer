@@ -60,6 +60,10 @@ const ACH = [
   ['cycles', 'Цикловик', 'Выполнить задания на G81, G83 и G71', () => hasAll(['mill-drill-g81', 'mill-drill-g83', 'lathe-g71'])],
   ['thread', 'Резьбовик', 'Нарезать резьбу циклом G76', () => done.includes('lathe-g76')],
   ['sub', 'Не повторяюсь', 'Выполнить задание с подпрограммой', () => done.includes('mill-sub')],
+  ['base', 'Привязчик', 'Выполнить задание с базой G55 из таблицы', () => done.includes('mill-g55-table')],
+  ['g10', 'Через G10', 'Записать базу G54.1 строкой G10', () => done.includes('mill-g541-g10')],
+  ['comp', 'По контуру', 'Выполнить задание с коррекцией G41', () => done.includes('mill-g41-rect')],
+  ['offsetsAll', 'Наладчик', 'Выполнить все задания про базы и коррекции', () => hasAll(['mill-g55-table', 'mill-g541-g10', 'mill-g41-rect', 'bug-mill-g43', 'bug-mill-g40'])],
   ['calc10', 'Счетовод', '10 верных ответов в тренировке расчётов', () => stats.calcOk >= 10],
   ['calc5row', 'Серия', '5 верных расчётов подряд', () => stats.calcBest >= 5],
   ['daily1', 'Задание дня', 'Выполнить задание дня', () => stats.daily.length >= 1],
@@ -170,8 +174,8 @@ function textCard(l, c) {
   card.append(row, cv, info);
   show.addEventListener('click', () => {
     cv.hidden = false;
-    const { moves, issues } = runProgram(src, m);
-    const extent = drawPlot(moves, [], cv, m);
+    const { moves, issues, contour } = runProgram(src, m, machine);
+    const extent = drawPlot(moves, [], cv, m, contour);
     info.textContent = extent + (issues.length ? '\n' + issues.map(i => `Строка ${i.line}: ${i.msg}`).join('\n') : '');
   });
   edit.addEventListener('click', () => openProgram({ mode: m, code: src }));

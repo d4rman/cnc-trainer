@@ -334,4 +334,15 @@ assert.match(errs(runMill('G10 L12 P1 R5\nG00 X0 Y0\nS1 M03\nG41 G01 X10 D1 F100
 // Токарка: T0100 без корректора
 assert.match(warns(runLathe('T0100\nM30'))[0].msg, /корректор 00/);
 
+// Памятка: шаблоны и проверки в MDI без замечаний, с таблицей и без
+const memo = require('./memo.json');
+for (const m of ['mill', 'lathe']) for (const sec of memo[m]) {
+  assert.ok(sec.title && sec.items.length, sec.title);
+  if (sec.code) {
+    const src = sec.code.join('\n');
+    assert.deepStrictEqual(gcode.runProgram(src, m).issues, [], sec.title);
+    assert.deepStrictEqual(gcode.runProgram(src, m, gcode.DEFAULT_MACHINE).issues, [], 'с таблицей: ' + sec.title);
+  }
+}
+
 console.log('все проверки прошли');

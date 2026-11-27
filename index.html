@@ -43,6 +43,18 @@
     </div>
   </section>
 
+  <section id="tab-memo" class="tab">
+    <h2>Памятка наладчика</h2>
+    <p class="muted">По шагам: от чертежа до первой годной детали. Отмечай пункты по ходу наладки.</p>
+    <div class="seg" id="memo-mode">
+      <button data-memo="mill" class="active">Фрезер</button>
+      <button data-memo="lathe">Токарка</button>
+    </div>
+    <p class="muted" id="memo-progress"></p>
+    <div id="memo-list"></div>
+    <button id="memo-reset" class="ghost wide">Снять все галочки</button>
+  </section>
+
   <section id="tab-editor" class="tab">
     <div class="bar">
       <div class="seg" id="view">
@@ -119,7 +131,8 @@
 
 <nav>
   <button data-tab="learn" class="active">Уроки</button>
-  <button data-tab="editor">Редактор</button>
+  <button data-tab="memo">Памятка</button>
+  <button data-tab="editor">Код</button>
   <button data-tab="tasks">Задания</button>
   <button data-tab="calc">Расчёты</button>
   <button data-tab="data">Данные</button>
@@ -220,7 +233,14 @@
     <li>Внизу список <b>достижений</b>: что уже получено и как получить остальные.</li>
   </ul>
 
-  <h3>Редактор</h3>
+  <h3>Памятка</h3>
+  <ul>
+    <li>Вкладка <b>Памятка</b>: наладка по шагам, отдельно для фрезера и токарки. От чертежа и инструмента до привязки, проверки и первой детали.</li>
+    <li>Отмечай пункты галочками прямо у станка. <b>Снять все галочки</b> перед следующей наладкой.</li>
+    <li>В шагах с кодом есть кнопка <b>Открыть в редакторе</b>: шаблон программы или проверка базы в MDI.</li>
+  </ul>
+
+  <h3>Код (редактор)</h3>
   <ul>
     <li>Нажми в поле и пиши программу кнопками внизу. Клавиатура телефона не нужна.</li>
     <li>Верхний ряд кнопок (G00, G01, M03...) листается пальцем вбок.</li>
@@ -292,5 +312,6 @@
 <script src="feeds.js"></script>
 <script src="app.js"></script>
 <script src="learn.js"></script>
+<script src="memo.js"></script>
 </body>
 </html>

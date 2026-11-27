@@ -70,6 +70,7 @@ const ACH = [
   ['daily5', 'Пять заданий дня', 'Выполнить задание дня в 5 разных дней', () => stats.daily.length >= 5],
   ['days3', 'Три дня подряд', 'Заходить в тренажёр 3 дня подряд', () => streak() >= 3],
   ['days7', 'Неделя', 'Заходить в тренажёр 7 дней подряд', () => streak() >= 7],
+  ['memo', 'По памятке', 'Отметить все пункты памятки фрезера или токарки', () => !!stats.memo],
   ['save', 'Своя программа', 'Сохранить программу в "Мои программы"', () => stats.saves >= 1],
   ['backup', 'Запасливый', 'Сделать копию данных в файл', () => stats.exports >= 1],
 ];
@@ -243,6 +244,9 @@ function onAppEvent(name, data) {
   } else if (name === 'calcQuiz') {
     if (data) { stats.calcOk++; stats.calcStreak++; stats.calcBest = Math.max(stats.calcBest, stats.calcStreak); }
     else stats.calcStreak = 0;
+  } else if (name === 'memoDone') {
+    if (stats.memo) return;   // уже отмечено: не перерисовываем на каждой галочке
+    stats.memo = true;
   } else if (name === 'programSaved') stats.saves++;
   else if (name === 'exported') stats.exports++;
   store('cnc.stats', stats);

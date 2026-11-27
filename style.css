@@ -204,6 +204,14 @@ table.ofs input { width: 100%; min-height: 40px; padding: 0 4px; font-size: 16px
 #pb-out { margin-top: 12px; }
 #pb-write:disabled { opacity: 0.4; }
 
+/* Памятка */
+#memo-mode { margin: 10px 0 4px; }
+.card.memo h3 { margin: 0 0 6px; font-size: 17px; color: var(--accent); }
+.memo-item { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+.memo-item:first-of-type { border-top: 0; }
+.memo-item input { flex: 0 0 auto; width: 24px; height: 24px; margin: 0; accent-color: var(--ok); }
+.memo-item.done span { color: var(--muted); text-decoration: line-through; }
+
 /* Уроки и достижения */
 .stat-row { display: flex; gap: 8px; margin-bottom: 10px; }
 .stat-row div { flex: 1; padding: 10px 4px; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }

@@ -1,5 +1,5 @@
 // При добавлении нового файла в приложение: дописать его в FILES и поднять номер в CACHE.
-const CACHE = 'cnc-v15';
+const CACHE = 'cnc-v16';
 const FILES = [
   './',
   'index.html',
@@ -8,6 +8,8 @@ const FILES = [
   'gcode.js',
   'feeds.js',
   'learn.js',
+  'memo.js',
+  'memo.json',
   'lessons.json',
   'tasks.json',
   'manifest.webmanifest',

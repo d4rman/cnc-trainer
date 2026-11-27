@@ -1,4 +1,4 @@
-const VERSION = '1.8';
+const VERSION = '1.9';
 document.getElementById('ver').textContent = VERSION;
 
 // Переключение вкладок
